@@ -4,12 +4,24 @@ using ReviewBot.Application.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("ReviewBot")
-    ?? throw new InvalidOperationException(
-        "ConnectionStrings:ReviewBot bulunamadı. API için user-secrets ayarını kontrol edin.");
+builder.Services.AddDbContext<ReviewBotDbContext>(
+    (serviceProvider, options) =>
+    {
+        var configuration =
+            serviceProvider.GetRequiredService<IConfiguration>();
 
-builder.Services.AddDbContext<ReviewBotDbContext>(options =>
-    options.UseMySQL(connectionString));
+        var connectionString =
+            configuration.GetConnectionString("ReviewBot");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:ReviewBot bulunamadı. Veritabanı erişimi için yapılandırın.");
+        }
+
+        options.UseMySQL(connectionString);
+    });
+
 builder.Services.AddScoped<IWebhookDeliveryStore, EfWebhookDeliveryStore>();
 builder.Services.AddScoped<
     IPullRequestIngestionStore,
