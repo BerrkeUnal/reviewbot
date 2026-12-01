@@ -26,4 +26,15 @@
     <ProjectReference Include="..\..\src\ReviewBot.Contracts\ReviewBot.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+  <Content Include="../../contracts/examples/*.json"
+           Link="ContractFixtures/examples/%(Filename)%(Extension)"
+           CopyToOutputDirectory="PreserveNewest" />
+  <Content Include="../../contracts/schemas/*.json"
+           Link="ContractFixtures/schemas/%(Filename)%(Extension)"
+           CopyToOutputDirectory="PreserveNewest" />
+  <Content Include="../../contracts/taxonomy.v1.json"
+           Link="ContractFixtures/taxonomy.v1.json"
+           CopyToOutputDirectory="PreserveNewest" />
+</ItemGroup>
 </Project>

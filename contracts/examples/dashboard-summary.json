@@ -1,0 +1,13 @@
+{
+  "fromUtc": "2026-11-28T00:00:00Z",
+  "toUtc": "2026-12-01T00:00:00Z",
+  "totalReviews": 12,
+  "completedReviews": 9,
+  "partialReviews": 2,
+  "failedReviews": 1,
+  "totalFindings": 12,
+  "openHighRiskFindings": 3,
+  "averageReviewDurationMs": 1850,
+  "meanTimeToRemediateHours": 9.5,
+  "falsePositiveRate": 0.2
+}

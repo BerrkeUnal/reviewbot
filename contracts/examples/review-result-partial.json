@@ -1,0 +1,20 @@
+{
+  "reviewId": "02dca4b1-274d-4fdc-af1d-d193a83df184",
+  "status": "partial",
+  "summary": "İncelenen dosyalarda bulgu bulunmadı; bir dosyanın patch bilgisi eksik olduğu için sonuç kısmi.",
+  "findings": [],
+  "usage": {
+    "model": "fixture-ollama",
+    "inputTokens": 180,
+    "outputTokens": 60,
+    "latencyMs": 910,
+    "measurementNote": null
+  },
+  "warnings": [
+    "src/Generated.js dosyasının patch bilgisi yok; dosya analiz edilmedi."
+  ],
+  "modelId": "fixture-ollama",
+  "promptVersion": "1.0.0",
+  "taxonomyVersion": "1.0.0",
+  "runAt": "2026-12-01T12:10:00Z"
+}

@@ -1,0 +1,75 @@
+{
+  "items": [
+    {
+      "reviewId": "7633e587-21c1-471b-8916-743e87d60cc4",
+      "repository": {
+        "owner": "example-org",
+        "name": "sample-app",
+        "defaultBranch": "main"
+      },
+      "pullRequestNumber": 17,
+      "pullRequestUrl": "https://github.com/example-org/sample-app/pull/17",
+      "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "status": "completed",
+      "languages": ["csharp"],
+      "findingCount": 1,
+      "highestSeverity": "high",
+      "createdAt": "2026-12-01T11:59:58Z",
+      "completedAt": "2026-12-01T12:00:00Z"
+    },
+    {
+      "reviewId": "a154bc15-7845-4b48-9126-e914a720fcbc",
+      "repository": {
+        "owner": "example-org",
+        "name": "sample-app",
+        "defaultBranch": "main"
+      },
+      "pullRequestNumber": 18,
+      "pullRequestUrl": "https://github.com/example-org/sample-app/pull/18",
+      "headSha": "cccccccccccccccccccccccccccccccccccccccc",
+      "status": "completed",
+      "languages": ["python"],
+      "findingCount": 0,
+      "highestSeverity": null,
+      "createdAt": "2026-12-01T12:04:58Z",
+      "completedAt": "2026-12-01T12:05:00Z"
+    },
+    {
+      "reviewId": "02dca4b1-274d-4fdc-af1d-d193a83df184",
+      "repository": {
+        "owner": "example-org",
+        "name": "sample-app",
+        "defaultBranch": "main"
+      },
+      "pullRequestNumber": 19,
+      "pullRequestUrl": "https://github.com/example-org/sample-app/pull/19",
+      "headSha": "dddddddddddddddddddddddddddddddddddddddd",
+      "status": "partial",
+      "languages": ["javascript"],
+      "findingCount": 0,
+      "highestSeverity": null,
+      "createdAt": "2026-12-01T12:09:58Z",
+      "completedAt": "2026-12-01T12:10:00Z"
+    },
+    {
+      "reviewId": "ce5893b3-4e46-480a-958e-1e23f1b7e152",
+      "repository": {
+        "owner": "example-org",
+        "name": "sample-app",
+        "defaultBranch": "main"
+      },
+      "pullRequestNumber": 20,
+      "pullRequestUrl": "https://github.com/example-org/sample-app/pull/20",
+      "headSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "status": "failed",
+      "languages": ["java"],
+      "findingCount": null,
+      "highestSeverity": null,
+      "createdAt": "2026-12-01T12:14:58Z",
+      "completedAt": "2026-12-01T12:15:00Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 4,
+  "totalItems": 12
+}

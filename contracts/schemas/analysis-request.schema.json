@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnalysisRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reviewId",
+    "installationId",
+    "repository",
+    "pullRequest",
+    "files",
+    "analysisConfig"
+  ],
+  "properties": {
+    "reviewId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "installationId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "name", "defaultBranch"],
+      "properties": {
+        "owner": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "defaultBranch": { "type": "string", "minLength": 1 }
+      }
+    },
+    "pullRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "headSha", "baseSha", "author"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "headSha": { "type": "string", "minLength": 1 },
+        "baseSha": { "type": "string", "minLength": 1 },
+        "author": { "type": "string", "minLength": 1 }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "language", "patch", "changedLines", "context"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "language": {
+            "enum": ["csharp", "java", "python", "javascript", "typescript"]
+          },
+          "patch": { "type": ["string", "null"] },
+          "changedLines": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "context": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "analysisConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "categories",
+        "minConfidence",
+        "maxFindings",
+        "strictMode"
+      ],
+      "properties": {
+        "categories": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "sql_injection",
+              "xss",
+              "command_injection",
+              "path_traversal",
+              "hardcoded_secret",
+              "insecure_deserialization",
+              "authorization",
+              "input_validation",
+              "resource_management",
+              "error_handling",
+              "clean_code"
+            ]
+          }
+        },
+        "minConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "maxFindings": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "strictMode": { "type": "boolean" }
+      }
+    }
+  }
+}
