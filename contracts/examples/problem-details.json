@@ -1,0 +1,9 @@
+{
+  "type": "about:blank",
+  "title": "Review bulunamadı",
+  "status": 404,
+  "detail": "İstenen reviewId için kayıt bulunamadı.",
+  "instance": "/api/reviews/00000000-0000-0000-0000-000000000000",
+  "errorCode": "review_not_found",
+  "traceId": "fixture-trace-001"
+}

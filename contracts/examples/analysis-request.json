@@ -1,0 +1,30 @@
+{
+  "reviewId": "7633e587-21c1-471b-8916-743e87d60cc4",
+  "installationId": 12345,
+  "repository": {
+    "owner": "example-org",
+    "name": "sample-app",
+    "defaultBranch": "main"
+  },
+  "pullRequest": {
+    "number": 17,
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "author": "student-dev"
+  },
+  "files": [
+    {
+      "path": "src/UserRepository.cs",
+      "language": "csharp",
+      "patch": "@@ -41,0 +42,1 @@\n+db.Execute(\"SELECT * FROM Users WHERE Name = '\" + name + \"'\");",
+      "changedLines": [42],
+      "context": "public void FindByName(string name)"
+    }
+  ],
+  "analysisConfig": {
+    "categories": ["sql_injection", "xss"],
+    "minConfidence": 0.7,
+    "maxFindings": 20,
+    "strictMode": true
+  }
+}

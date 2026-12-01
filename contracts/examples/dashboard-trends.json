@@ -1,0 +1,24 @@
+{
+  "fromUtc": "2026-11-28T00:00:00Z",
+  "toUtc": "2026-12-01T00:00:00Z",
+  "points": [
+    {
+      "dayUtc": "2026-11-28",
+      "reviewCount": 3,
+      "findingCount": 5,
+      "highRiskFindingCount": 2
+    },
+    {
+      "dayUtc": "2026-11-29",
+      "reviewCount": 4,
+      "findingCount": 4,
+      "highRiskFindingCount": 1
+    },
+    {
+      "dayUtc": "2026-11-30",
+      "reviewCount": 5,
+      "findingCount": 3,
+      "highRiskFindingCount": 1
+    }
+  ]
+}

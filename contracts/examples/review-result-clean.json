@@ -1,0 +1,18 @@
+{
+  "reviewId": "a154bc15-7845-4b48-9126-e914a720fcbc",
+  "status": "completed",
+  "summary": "İncelenen değişikliklerde raporlanabilir bulgu bulunmadı.",
+  "findings": [],
+  "usage": {
+    "model": "fixture-ollama",
+    "inputTokens": null,
+    "outputTokens": null,
+    "latencyMs": 840,
+    "measurementNote": "Bu örnekte token sayıları ölçülmedi."
+  },
+  "warnings": [],
+  "modelId": "fixture-ollama",
+  "promptVersion": "1.0.0",
+  "taxonomyVersion": "1.0.0",
+  "runAt": "2026-12-01T12:05:00Z"
+}

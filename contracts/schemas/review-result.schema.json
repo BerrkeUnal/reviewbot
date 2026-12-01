@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReviewResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reviewId",
+    "status",
+    "summary",
+    "findings",
+    "usage",
+    "warnings",
+    "modelId",
+    "promptVersion",
+    "taxonomyVersion",
+    "runAt"
+  ],
+  "properties": {
+    "reviewId": { "type": "string", "format": "uuid" },
+    "status": { "enum": ["completed", "partial"] },
+    "summary": { "type": "string", "minLength": 1 },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "findingId",
+          "category",
+          "severity",
+          "cweId",
+          "filePath",
+          "startLine",
+          "endLine",
+          "title",
+          "explanation",
+          "recommendation",
+          "confidence",
+          "evidence"
+        ],
+        "properties": {
+          "findingId": { "type": "string", "format": "uuid" },
+          "category": {
+            "enum": [
+              "sql_injection",
+              "xss",
+              "command_injection",
+              "path_traversal",
+              "hardcoded_secret",
+              "insecure_deserialization",
+              "authorization",
+              "input_validation",
+              "resource_management",
+              "error_handling",
+              "clean_code"
+            ]
+          },
+          "severity": {
+            "enum": ["critical", "high", "medium", "low", "info"]
+          },
+          "cweId": {
+            "type": ["string", "null"],
+            "pattern": "^CWE-[0-9]+$"
+          },
+          "filePath": { "type": "string", "minLength": 1 },
+          "startLine": { "type": "integer", "minimum": 1 },
+          "endLine": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "explanation": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string", "minLength": 1 },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "inputTokens",
+        "outputTokens",
+        "latencyMs",
+        "measurementNote"
+      ],
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "inputTokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "latencyMs": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "measurementNote": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "modelId": { "type": "string", "minLength": 1 },
+    "promptVersion": { "type": "string", "minLength": 1 },
+    "taxonomyVersion": { "type": "string", "minLength": 1 },
+    "runAt": { "type": "string", "format": "date-time" }
+  }
+}

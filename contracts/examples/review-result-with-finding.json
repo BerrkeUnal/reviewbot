@@ -1,0 +1,33 @@
+{
+  "reviewId": "7633e587-21c1-471b-8916-743e87d60cc4",
+  "status": "completed",
+  "summary": "Değişen satırlarda bir olası SQL injection riski bulundu.",
+  "findings": [
+    {
+      "findingId": "71326059-bb94-4475-9440-730ef6216650",
+      "category": "sql_injection",
+      "severity": "high",
+      "cweId": "CWE-89",
+      "filePath": "src/UserRepository.cs",
+      "startLine": 42,
+      "endLine": 42,
+      "title": "Kullanıcı girdisi SQL sorgusuna ekleniyor",
+      "explanation": "name değişkeni parametre kullanılmadan SQL metnine birleştiriliyor.",
+      "recommendation": "Sorguyu parametreli çalıştırın ve name değerini ayrı parametre olarak geçin.",
+      "confidence": 0.94,
+      "evidence": "db.Execute(\"SELECT * FROM Users WHERE Name = '\" + name + \"'\");"
+    }
+  ],
+  "usage": {
+    "model": "fixture-ollama",
+    "inputTokens": 320,
+    "outputTokens": 145,
+    "latencyMs": 1250,
+    "measurementNote": null
+  },
+  "warnings": [],
+  "modelId": "fixture-ollama",
+  "promptVersion": "1.0.0",
+  "taxonomyVersion": "1.0.0",
+  "runAt": "2026-12-01T12:00:00Z"
+}

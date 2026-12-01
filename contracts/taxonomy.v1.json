@@ -1,0 +1,42 @@
+{
+  "taxonomyVersion": "1.0.0",
+  "languages": [
+    "csharp",
+    "java",
+    "python",
+    "javascript",
+    "typescript"
+  ],
+  "categories": [
+    "sql_injection",
+    "xss",
+    "command_injection",
+    "path_traversal",
+    "hardcoded_secret",
+    "insecure_deserialization",
+    "authorization",
+    "input_validation",
+    "resource_management",
+    "error_handling",
+    "clean_code"
+  ],
+  "severities": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info"
+  ],
+  "reviewStatuses": [
+    "queued",
+    "running",
+    "completed",
+    "partial",
+    "failed"
+  ],
+  "feedbackLabels": [
+    "true_positive",
+    "false_positive",
+    "unsure"
+  ]
+}

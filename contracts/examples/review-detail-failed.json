@@ -1,0 +1,24 @@
+{
+  "reviewId": "ce5893b3-4e46-480a-958e-1e23f1b7e152",
+  "installationId": 12345,
+  "repository": {
+    "owner": "example-org",
+    "name": "sample-app",
+    "defaultBranch": "main"
+  },
+  "pullRequest": {
+    "number": 20,
+    "headSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "author": "student-dev"
+  },
+  "pullRequestUrl": "https://github.com/example-org/sample-app/pull/20",
+  "status": "failed",
+  "languages": ["java"],
+  "createdAt": "2026-12-01T12:14:58Z",
+  "completedAt": "2026-12-01T12:15:00Z",
+  "checkRunUrl": null,
+  "result": null,
+  "errorCode": "analysis_unavailable",
+  "errorMessage": "Yerel analiz servisine ulaşılamadı."
+}
