@@ -71,7 +71,8 @@ public sealed class ApiFixtureTests
             "feedback-response.json");
 
         var listItem = Assert.Single(
-            page.Items.Where(item => item.ReviewId == detail.ReviewId));
+            page.Items,
+            item => item.ReviewId == detail.ReviewId);
 
         var detailResult = detail.Result
             ?? throw new InvalidDataException(
