@@ -250,6 +250,79 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                     b.ToTable("review_files", (string)null);
                 });
 
+            modelBuilder.Entity("ReviewBot.Domain.Reviews.ReviewFinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("double");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CweId")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("EndLine")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Explanation")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("FeedbackLabel")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("FeedbackReason")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("FeedbackUpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("varchar(1024)");
+
+                    b.Property<string>("Recommendation")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("ReviewRunId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<int>("StartLine")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewRunId");
+
+                    b.ToTable("review_findings", (string)null);
+                });
+
             modelBuilder.Entity("ReviewBot.Domain.Reviews.ReviewRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -286,6 +359,21 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastHeartbeatAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long?>("LatencyMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("char(36)");
+
                     b.Property<string>("ModelId")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
@@ -293,12 +381,18 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("NextAttemptAtUtc")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("int");
+
                     b.Property<string>("PromptVersion")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
                     b.Property<Guid>("PullRequestId")
                         .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("ResultRunAtUtc")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<bool>("Retryable")
                         .HasColumnType("tinyint(1)");
@@ -323,10 +417,22 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<string>("UsageMeasurementNote")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("WarningsJson")
+                        .HasColumnType("longtext");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PullRequestId", "HeadSha")
                         .IsUnique();
+
+                    b.HasIndex("Status", "LeaseExpiresAtUtc")
+                        .HasDatabaseName("IX_review_runs_expired_lease");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc", "CreatedAtUtc")
+                        .HasDatabaseName("IX_review_runs_queue");
 
                     b.ToTable("review_runs", (string)null);
                 });
@@ -359,6 +465,15 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("ReviewBot.Domain.Reviews.ReviewFile", b =>
+                {
+                    b.HasOne("ReviewBot.Domain.Reviews.ReviewRun", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ReviewBot.Domain.Reviews.ReviewFinding", b =>
                 {
                     b.HasOne("ReviewBot.Domain.Reviews.ReviewRun", null)
                         .WithMany()
