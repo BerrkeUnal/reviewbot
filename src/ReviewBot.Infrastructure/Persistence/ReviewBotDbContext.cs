@@ -17,6 +17,7 @@ public sealed class ReviewBotDbContext : DbContext
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
     public DbSet<ReviewRun> ReviewRuns => Set<ReviewRun>();
     public DbSet<ReviewFile> ReviewFiles => Set<ReviewFile>();
+    public DbSet<ReviewFinding> ReviewFindings => Set<ReviewFinding>();
     public DbSet<AnalysisChunk> AnalysisChunks => Set<AnalysisChunk>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -94,6 +95,23 @@ public sealed class ReviewBotDbContext : DbContext
             entity.Property(x => x.PromptVersion).HasMaxLength(100);
             entity.Property(x => x.TaxonomyVersion).HasMaxLength(100);
             entity.Property(x => x.CheckRunUrl).HasMaxLength(2048);
+            entity.Property(x => x.UsageMeasurementNote).HasColumnType("longtext");
+            entity.Property(x => x.WarningsJson).HasColumnType("longtext");
+
+            entity.HasIndex(x => new
+            {
+                x.Status,
+                x.NextAttemptAtUtc,
+                x.CreatedAtUtc
+            })
+    .HasDatabaseName("IX_review_runs_queue");
+
+            entity.HasIndex(x => new
+            {
+                x.Status,
+                x.LeaseExpiresAtUtc
+            })
+                .HasDatabaseName("IX_review_runs_expired_lease");
 
             entity.HasOne<PullRequest>()
                 .WithMany()
@@ -133,6 +151,31 @@ public sealed class ReviewBotDbContext : DbContext
             entity.HasOne<ReviewFile>()
                 .WithMany()
                 .HasForeignKey(x => x.ReviewFileId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ReviewFinding>(entity =>
+        {
+            entity.ToTable("review_findings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.HasIndex(x => x.ReviewRunId);
+
+            entity.Property(x => x.Category).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Severity).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.CweId).HasMaxLength(32);
+
+            entity.Property(x => x.FilePath).HasMaxLength(1024).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(512).IsRequired();
+            entity.Property(x => x.Explanation).HasColumnType("longtext").IsRequired();
+            entity.Property(x => x.Recommendation).HasColumnType("longtext").IsRequired();
+            entity.Property(x => x.Evidence).HasColumnType("longtext").IsRequired();
+
+            entity.Property(x => x.FeedbackLabel).HasMaxLength(32);
+            entity.Property(x => x.FeedbackReason).HasColumnType("longtext");
+
+            entity.HasOne<ReviewRun>()
+                .WithMany()
+                .HasForeignKey(x => x.ReviewRunId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

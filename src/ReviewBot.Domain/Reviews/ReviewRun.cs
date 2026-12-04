@@ -13,6 +13,9 @@ public sealed class ReviewRun
     public bool Retryable { get; set; }
     public DateTime? NextAttemptAtUtc { get; set; }
 
+    public Guid? LeaseToken { get; set; }
+    public DateTime? LeaseExpiresAtUtc { get; set; }
+    public DateTime? LastHeartbeatAtUtc { get; set; }
     public string? Summary { get; set; }
     public string? Conclusion { get; set; }
     public string? ErrorCode { get; set; }
@@ -25,6 +28,12 @@ public sealed class ReviewRun
     public long? CheckRunId { get; set; }
     public string? CheckRunUrl { get; set; }
 
+    public int? InputTokens { get; set; }
+    public int? OutputTokens { get; set; }
+    public long? LatencyMs { get; set; }
+    public string? UsageMeasurementNote { get; set; }
+    public string? WarningsJson { get; set; } = "[]";
+    public DateTime? ResultRunAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? StartedAtUtc { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
