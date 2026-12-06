@@ -32,3 +32,9 @@ Her bulgu `category`, `severity`, `cweId`, `filePath`, `startLine`, `endLine`,
 `title`, `explanation`, `recommendation`, `confidence` ve `evidence` alanlarını
 içermeli. Geçerli bir CWE kimliği belirleyemiyorsan `cweId` için `null` kullan.
 `findingId` değerini backend, bulguyu doğruladıktan sonra atar.
+
+## Bulguyu kanıtla
+
+- `sql_injection` bulgusu için `patch` veya `context` içinde dışarıdan etkilenebilen verinin SQL komut metnine parametresiz olarak katıldığını göster. Sabit değerler ve varsayımsal sonraki kullanımlar tek başına kanıt sayılmaz. Kanıt yetersizse bulguyu atla.
+- `sql_injection` bulgusu için `cweId` değerini `CWE-89` olarak yaz. Geçerli CWE eşleşmesi belirlenemediğinde JSON `null` değerini kullan.
+- `evidence` alanına eklenen kaynak kod satırından kısa ve birebir bir alıntı yaz. `@@` başlığını ve satır başındaki diff `+` işaretini alıntıya ekleme.
