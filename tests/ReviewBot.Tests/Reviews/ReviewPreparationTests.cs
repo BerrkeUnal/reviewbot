@@ -55,7 +55,7 @@ public sealed class ReviewPreparationTests
             new AnalysisSettings(
                 new[] { "security" }, 0.7, 20, false));
 
-        Assert.Equal(4, prepared.Request.Files.Count);
+        Assert.Equal(3, prepared.Request.Files.Count);
         Assert.Equal(7, prepared.FileRecords.Count);
 
         Assert.Contains(prepared.Request.Files,
@@ -64,8 +64,12 @@ public sealed class ReviewPreparationTests
             file => file.Language == "javascript");
         Assert.Contains(prepared.Request.Files,
             file => file.Language == "python");
-        Assert.Contains(prepared.Request.Files,
-            file => file.Language == "text");
+        var unsupported = prepared.FileRecords.Single(
+    file => file.Path == "README");
+
+        Assert.True(unsupported.IsSkipped);
+        Assert.Equal("UNSUPPORTED_LANGUAGE", unsupported.SkipReason);
+        Assert.Contains("SKIPPED_FILES:4", prepared.Warnings);
 
         var binary = prepared.FileRecords.Single(
             file => file.Path == "assets/logo.png");

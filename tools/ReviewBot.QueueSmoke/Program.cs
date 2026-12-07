@@ -28,6 +28,7 @@ services.AddSingleton<IReviewFileStore, EfReviewFileStore>();
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton<IGitHubPullRequestReader, SmokePullRequestReader>();
 services.AddSingleton<IReviewPreparationCoordinator, EfReviewPreparationCoordinator>();
+services.AddSingleton<IReviewCheckRunStore, EfReviewCheckRunStore>();
 
 await using var provider = services.BuildServiceProvider();
 
@@ -206,6 +207,61 @@ try
             resultClaim.ReviewRunId == resultRunId,
         "Sonuç testi kendi kaydını aldı.");
 
+    var checkRunStore =
+    provider.GetRequiredService<IReviewCheckRunStore>();
+
+    const long smokeCheckRunId = 456789;
+    const string smokeCheckRunUrl =
+        "https://github.com/BerrkeUnal/reviewbot/runs/456789";
+
+    var wrongCheckAttach = await checkRunStore.TryAttachAsync(
+        resultRunId,
+        Guid.NewGuid(),
+        smokeCheckRunId,
+        smokeCheckRunUrl,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(
+        !wrongCheckAttach,
+        "Yanlış token Check Run kimliğini kaydedemedi.");
+
+    var correctCheckAttach = await checkRunStore.TryAttachAsync(
+        resultRunId,
+        resultClaim!.LeaseToken,
+        smokeCheckRunId,
+        smokeCheckRunUrl,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(
+        correctCheckAttach,
+        "Doğru token Check Run kimliğini kaydetti.");
+
+    var sameCheckAttach = await checkRunStore.TryAttachAsync(
+        resultRunId,
+        resultClaim.LeaseToken,
+        smokeCheckRunId,
+        smokeCheckRunUrl,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(
+        sameCheckAttach,
+        "Aynı Check Run kimliğinin tekrarı kabul edildi.");
+
+    var differentCheckAttach = await checkRunStore.TryAttachAsync(
+        resultRunId,
+        resultClaim.LeaseToken,
+        smokeCheckRunId + 1,
+        smokeCheckRunUrl,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(
+        !differentCheckAttach,
+        "Farklı Check Run kimliği mevcut kaydın üzerine yazamadı.");
+
     var findingId = Guid.NewGuid();
 
     var result = new ReviewResult(
@@ -280,6 +336,8 @@ try
 
     Require(
         savedResultRun.Status == ReviewStatus.Completed &&
+        savedResultRun.CheckRunId == smokeCheckRunId &&
+        savedResultRun.CheckRunUrl == smokeCheckRunUrl &&
         savedResultRun.LeaseToken is null &&
         savedResultRun.CompletedAtUtc is not null &&
         savedResultRun.InputTokens == 12 &&

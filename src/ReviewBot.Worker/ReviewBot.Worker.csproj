@@ -17,4 +17,10 @@
     <ProjectReference Include="..\ReviewBot.Infrastructure\ReviewBot.Infrastructure.csproj" />
     <ProjectReference Include="..\ReviewBot.Contracts\ReviewBot.Contracts.csproj" />
   </ItemGroup>
+    <ItemGroup>
+  <Content Include="../../prompts/**/*.md"
+           LinkBase="prompts"
+           CopyToOutputDirectory="PreserveNewest"
+           CopyToPublishDirectory="PreserveNewest" />
+</ItemGroup>
 </Project>
