@@ -30,6 +30,16 @@ public static class ReviewPreparation
             "dist", "build", "coverage", ".next"
         };
 
+    private static readonly HashSet<string> SupportedLanguages =
+    new(StringComparer.Ordinal)
+    {
+        "csharp",
+        "java",
+        "python",
+        "javascript",
+        "typescript"
+    };
+
     public static PreparedReview Create(
         Guid reviewId,
         long installationId,
@@ -93,6 +103,10 @@ public static class ReviewPreparation
             {
                 skipReason = "PATCH_UNAVAILABLE";
             }
+            else if (!SupportedLanguages.Contains(language))
+            {
+                skipReason = "UNSUPPORTED_LANGUAGE";
+            }
             else
             {
                 try
@@ -131,6 +145,10 @@ public static class ReviewPreparation
                     Context: null));
             }
         }
+        var skippedCount = fileRecords.Count(file => file.IsSkipped);
+
+        if (skippedCount > 0)
+            warnings.Add($"SKIPPED_FILES:{skippedCount}");
 
         if (snapshot.FilesTruncated)
             warnings.Add("GITHUB_FILES_TRUNCATED");
