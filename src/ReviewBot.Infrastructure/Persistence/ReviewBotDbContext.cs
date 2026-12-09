@@ -20,6 +20,9 @@ public sealed class ReviewBotDbContext : DbContext
     public DbSet<ReviewFinding> ReviewFindings => Set<ReviewFinding>();
     public DbSet<AnalysisChunk> AnalysisChunks => Set<AnalysisChunk>();
 
+    public DbSet<PendingReviewResult> PendingReviewResults =>
+    Set<PendingReviewResult>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<GitHubInstallation>(entity =>
@@ -176,6 +179,28 @@ public sealed class ReviewBotDbContext : DbContext
             entity.HasOne<ReviewRun>()
                 .WithMany()
                 .HasForeignKey(x => x.ReviewRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PendingReviewResult>(entity =>
+        {
+            entity.ToTable("pending_review_results");
+
+            entity.HasKey(x => x.ReviewRunId);
+            entity.Property(x => x.ReviewRunId).ValueGeneratedNever();
+
+            entity.Property(x => x.ResultJson)
+                .HasColumnType("longtext")
+                .IsRequired();
+
+            entity.Property(x => x.ResultSha256)
+                .HasMaxLength(64)
+                .IsRequired();
+
+            entity.HasOne<ReviewRun>()
+                .WithOne()
+                .HasForeignKey<PendingReviewResult>(
+                    x => x.ReviewRunId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

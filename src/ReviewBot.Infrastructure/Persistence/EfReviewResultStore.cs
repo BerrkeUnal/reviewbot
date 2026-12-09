@@ -50,6 +50,36 @@ public sealed class EfReviewResultStore(
             return false;
         }
 
+        if (run.Stage != ReviewStage.Publishing ||
+    run.CheckRunId is null)
+        {
+            return false;
+        }
+
+        var pending = await dbContext.PendingReviewResults
+            .SingleOrDefaultAsync(
+                x => x.ReviewRunId == run.Id,
+                cancellationToken);
+
+        if (pending is null)
+        {
+            throw new InvalidOperationException(
+                "Tamamlanacak geçici inceleme sonucu bulunamadı.");
+        }
+
+        var expectedJson = PendingReviewResultCodec.Serialize(result);
+
+        if (pending.ResultSha256 !=
+                PendingReviewResultCodec.Hash(pending.ResultJson) ||
+            !string.Equals(
+                pending.ResultJson,
+                expectedJson,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Tamamlanacak sonuç geçici kayıttan farklı.");
+        }
+
         if (!ReviewStatusRules.CanTransition(run.Status, finalStatus))
             throw new InvalidOperationException("Geçersiz inceleme durumu.");
 
@@ -95,13 +125,14 @@ public sealed class EfReviewResultStore(
         run.LeaseToken = null;
         run.LeaseExpiresAtUtc = null;
 
+        dbContext.PendingReviewResults.Remove(pending);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return true;
     }
 
-    private static ReviewStatus ValidateResult(ReviewResult result)
+    internal static ReviewStatus ValidateResult(ReviewResult result)
     {
         if (result.ReviewId == Guid.Empty ||
             result.Findings is null ||

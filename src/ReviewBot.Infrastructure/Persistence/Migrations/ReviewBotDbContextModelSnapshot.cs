@@ -204,6 +204,28 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                     b.ToTable("analysis_chunks", (string)null);
                 });
 
+            modelBuilder.Entity("ReviewBot.Domain.Reviews.PendingReviewResult", b =>
+                {
+                    b.Property<Guid>("ReviewRunId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ResultSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("ReviewRunId");
+
+                    b.ToTable("pending_review_results", (string)null);
+                });
+
             modelBuilder.Entity("ReviewBot.Domain.Reviews.ReviewFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -460,6 +482,15 @@ namespace ReviewBot.Infrastructure.Persistence.Migrations
                     b.HasOne("ReviewBot.Domain.Reviews.ReviewFile", null)
                         .WithMany()
                         .HasForeignKey("ReviewFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ReviewBot.Domain.Reviews.PendingReviewResult", b =>
+                {
+                    b.HasOne("ReviewBot.Domain.Reviews.ReviewRun", null)
+                        .WithOne()
+                        .HasForeignKey("ReviewBot.Domain.Reviews.PendingReviewResult", "ReviewRunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

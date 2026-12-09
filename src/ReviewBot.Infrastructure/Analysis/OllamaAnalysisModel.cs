@@ -15,8 +15,6 @@ public sealed class OllamaAnalysisModel(
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
 
-    private static readonly JsonElement OutputSchema = CreateOutputSchema();
-
     public async Task<RawModelAnalysis> AnalyzeAsync(
         AnalysisRequest request,
         string systemPrompt,
@@ -39,7 +37,7 @@ public sealed class OllamaAnalysisModel(
         {
             model = options.ModelId,
             stream = false,
-            format = OutputSchema,
+            format = ReviewOutputSchema.Schema,
             options = new { temperature = 0 },
             messages = new[]
             {
@@ -116,47 +114,5 @@ public sealed class OllamaAnalysisModel(
                value.TryGetInt32(out var number)
             ? number
             : null;
-    }
-
-    private static JsonElement CreateOutputSchema()
-    {
-        using var document = JsonDocument.Parse(
-            """
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["summary", "findings"],
-              "properties": {
-                "summary": { "type": "string" },
-                "findings": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "category", "severity", "cweId", "filePath",
-                      "startLine", "endLine", "title", "explanation",
-                      "recommendation", "confidence", "evidence"
-                    ],
-                    "properties": {
-                      "category": { "type": "string" },
-                      "severity": { "type": "string" },
-                      "cweId": { "type": ["string", "null"] },
-                      "filePath": { "type": "string" },
-                      "startLine": { "type": "integer" },
-                      "endLine": { "type": "integer" },
-                      "title": { "type": "string" },
-                      "explanation": { "type": "string" },
-                      "recommendation": { "type": "string" },
-                      "confidence": { "type": "number" },
-                      "evidence": { "type": "string" }
-                    }
-                  }
-                }
-              }
-            }
-            """);
-
-        return document.RootElement.Clone();
     }
 }

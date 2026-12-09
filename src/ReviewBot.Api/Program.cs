@@ -1,6 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using ReviewBot.Infrastructure.Persistence;
 using ReviewBot.Application.Persistence;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using ReviewBot.Api.Controllers;
+using ReviewBot.Api.Health;
+using ReviewBot.Application.Dashboard;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,9 +31,38 @@ builder.Services.AddScoped<
     IPullRequestIngestionStore,
     EfPullRequestIngestionStore>();
 
-builder.Services.AddControllers();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IReviewQueryService, EfReviewQueryService>();
+builder.Services.AddScoped<IFindingFeedbackStore, EfFindingFeedbackStore>();
+
+builder.Services
+    .AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        // Model binding hataları da contract'taki ProblemDetails +
+        // errorCode biçiminde döner.
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var isFeedback = HttpMethods.IsPost(context.HttpContext.Request.Method) &&
+                context.HttpContext.Request.Path.StartsWithSegments("/api/findings");
+
+            return isFeedback
+                ? ApiProblems.Create(
+                    context.HttpContext,
+                    StatusCodes.Status400BadRequest,
+                    "Geçersiz feedback",
+                    "İstek gövdesi geçersiz.",
+                    "invalid_feedback")
+                : ApiProblems.InvalidFilter(
+                    context.HttpContext,
+                    "Sorgu parametreleri geçersiz.");
+        };
+    });
+
 builder.Services.AddOpenApi();
-builder.Services.AddHealthChecks();
+builder.Services
+    .AddHealthChecks()
+    .AddCheck<ReadinessHealthCheck>("ready", tags: new[] { "ready" });
 
 var app = builder.Build();
 
@@ -44,7 +77,15 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapControllers();
-app.MapHealthChecks("/health/live");
+// live: yalnızca process ayakta mı; ready: MySQL ve zorunlu yapılandırma.
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false
+});
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
 
 app.Run();
 

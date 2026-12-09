@@ -6,6 +6,7 @@ public enum GitHubCheckConclusion
 {
     Success,
     Neutral,
+    ActionRequired,
     Failure
 }
 
@@ -28,5 +29,17 @@ public interface IGitHubCheckRunPublisher
         long checkRunId,
         ReviewResult result,
         GitHubCheckConclusion conclusion,
+        CancellationToken cancellationToken,
+        string? detailsUrl = null);
+
+    // Analiz tamamlanamadığında Check Run'ı failure ile kapatır.
+    // Zaten tamamlanmış bir Check Run'a dokunmaz.
+    Task FailAsync(
+        long installationId,
+        string owner,
+        string repository,
+        long checkRunId,
+        Guid reviewRunId,
+        string errorCode,
         CancellationToken cancellationToken);
 }

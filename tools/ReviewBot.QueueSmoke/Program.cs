@@ -29,6 +29,9 @@ services.AddSingleton(TimeProvider.System);
 services.AddSingleton<IGitHubPullRequestReader, SmokePullRequestReader>();
 services.AddSingleton<IReviewPreparationCoordinator, EfReviewPreparationCoordinator>();
 services.AddSingleton<IReviewCheckRunStore, EfReviewCheckRunStore>();
+services.AddSingleton<
+    IReviewPublicationStore,
+    EfReviewPublicationStore>();
 
 await using var provider = services.BuildServiceProvider();
 
@@ -296,6 +299,109 @@ try
         "taxonomy-v1",
         new DateTimeOffset(t0.AddSeconds(24), TimeSpan.Zero));
 
+    var publicationStore =
+    provider.GetRequiredService<IReviewPublicationStore>();
+
+    var wrongStage = await publicationStore.TryStageAsync(
+        result,
+        Guid.NewGuid(),
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(!wrongStage, "Yanlış token sonucu hazırlayamadı.");
+
+    var staged = await publicationStore.TryStageAsync(
+        result,
+        resultClaim.LeaseToken,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(staged, "Doğru token sonucu geçici kaydetti.");
+
+    var stagedAgain = await publicationStore.TryStageAsync(
+        result,
+        resultClaim.LeaseToken,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(stagedAgain, "Aynı sonuç tekrar kaydedilebilir kabul edildi.");
+
+    var differentResultRejected = false;
+
+    try
+    {
+        await publicationStore.TryStageAsync(
+            result with { Summary = "Farklı bir sonuç" },
+            resultClaim.LeaseToken,
+            t0.AddSeconds(24),
+            CancellationToken.None);
+    }
+    catch (InvalidOperationException)
+    {
+        differentResultRejected = true;
+    }
+
+    Require(
+        differentResultRejected,
+        "Farklı sonuç mevcut geçici kaydı değiştiremedi.");
+
+    var wrongLoadRejected = false;
+
+    try
+    {
+        await publicationStore.LoadStagedAsync(
+            resultRunId,
+            Guid.NewGuid(),
+            t0.AddSeconds(24),
+            CancellationToken.None);
+    }
+    catch (InvalidOperationException)
+    {
+        wrongLoadRejected = true;
+    }
+
+    Require(wrongLoadRejected, "Yanlış token sonucu okuyamadı.");
+
+    var loaded = await publicationStore.LoadStagedAsync(
+        resultRunId,
+        resultClaim.LeaseToken,
+        t0.AddSeconds(24),
+        CancellationToken.None);
+
+    Require(
+        loaded is not null &&
+        loaded.ReviewId == resultRunId &&
+        loaded.Summary == result.Summary &&
+        loaded.Findings.Count == 1 &&
+        loaded.Findings[0].FindingId == findingId,
+        "Geçici sonuç aynı kimlik ve bulguyla geri okundu.");
+
+    await using (var pendingDb =
+        await factory.CreateDbContextAsync())
+    {
+        var pending = await pendingDb.Set<PendingReviewResult>()
+            .AsNoTracking()
+            .SingleAsync(x => x.ReviewRunId == resultRunId);
+
+        var pendingRun = await pendingDb.Set<ReviewRun>()
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == resultRunId);
+
+        var earlyFindings = await pendingDb.Set<ReviewFinding>()
+            .AsNoTracking()
+            .CountAsync(x => x.ReviewRunId == resultRunId);
+
+        Require(
+            pending.ResultSha256.Length == 64 &&
+            pendingRun.Status == ReviewStatus.Running &&
+            pendingRun.Stage == ReviewStage.Publishing &&
+            pendingRun.LeaseToken == resultClaim.LeaseToken &&
+            earlyFindings == 0,
+            "MySQL geçici sonucu tuttu; inceleme henüz tamamlanmadı.");
+    }
+
+    Console.WriteLine("PUBLICATION_STAGE_SMOKE_PASS");
+
     var resultStore =
         provider.GetRequiredService<IReviewResultStore>();
 
@@ -334,6 +440,11 @@ try
         .Where(x => x.ReviewRunId == resultRunId)
         .ToListAsync();
 
+    var pendingAfterCompletion = await resultDb
+    .Set<PendingReviewResult>()
+    .AsNoTracking()
+    .AnyAsync(x => x.ReviewRunId == resultRunId);
+
     Require(
         savedResultRun.Status == ReviewStatus.Completed &&
         savedResultRun.CheckRunId == smokeCheckRunId &&
@@ -345,6 +456,7 @@ try
         savedResultRun.WarningsJson == "[\"smoke-warning\"]" &&
         savedFindings.Count == 1 &&
         savedFindings[0].Id == findingId &&
+        !pendingAfterCompletion &&
         savedFindings[0].FilePath == "src/sample.cs",
         "Sonuç ve tek bulgu MySQL üzerinde doğru.");
 
@@ -517,6 +629,14 @@ finally
     .ToListAsync();
 
         cleanupDb.Set<ReviewFile>().RemoveRange(reviewFiles);
+
+        var pendingResults = await cleanupDb
+    .Set<PendingReviewResult>()
+    .Where(x => x.ReviewRunId == resultRunId)
+    .ToListAsync();
+
+        cleanupDb.Set<PendingReviewResult>()
+            .RemoveRange(pendingResults);
 
         foreach (var id in new[] { runId, resultRunId, fileRunId, preparationRunId })
         {

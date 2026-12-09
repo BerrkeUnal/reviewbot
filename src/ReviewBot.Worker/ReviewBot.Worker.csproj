@@ -22,5 +22,9 @@
            LinkBase="prompts"
            CopyToOutputDirectory="PreserveNewest"
            CopyToPublishDirectory="PreserveNewest" />
+  <Content Include="../../contracts/taxonomy.v1.json"
+           Link="taxonomy.v1.json"
+           CopyToOutputDirectory="PreserveNewest"
+           CopyToPublishDirectory="PreserveNewest" />
 </ItemGroup>
 </Project>
