@@ -113,6 +113,16 @@ var analysisProvider =
         .Trim()
         .ToLowerInvariant();
 
+// Eksik zorunlu ayar varsa worker hiç başlamaz (değerler loglanmaz).
+var missingSettings = WorkerConfigurationValidator.FindMissing(
+    builder.Configuration, analysisProvider);
+
+if (missingSettings.Count > 0)
+{
+    throw new InvalidOperationException(
+        "Eksik worker yapılandırması: " + string.Join(", ", missingSettings));
+}
+
 switch (analysisProvider)
 {
     case "mock":
@@ -188,6 +198,7 @@ builder.Services.AddSingleton(new WorkerLoopOptions(
         builder.Configuration.GetValue("Worker:IdlePollSeconds", 5)),
     TimeSpan.FromSeconds(15)));
 
+builder.Services.AddSingleton<ReviewMetrics>();
 builder.Services.AddSingleton<ReviewRunProcessor>();
 
 var host = builder.Build();
