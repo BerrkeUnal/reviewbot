@@ -28,6 +28,17 @@ dotnet user-secrets --project src/ReviewBot.Api set "GitHub:WebhookSecret" "<web
 
 Worker için aynı bağlantı dizesi ve GitHub App bilgileri (`GitHub:ClientId`, `GitHub:PrivateKeyPath`) gerekir.
 
+Çalışma raporundaki ortam değişkeni adları da desteklenir. Aynı anahtar config'te zaten tanımlıysa ortam değişkeni onu ezmez:
+
+| Ortam değişkeni | Config anahtarı |
+|---|---|
+| `MYSQL_CONNECTION_STRING` | `ConnectionStrings:ReviewBot` |
+| `GITHUB_WEBHOOK_SECRET` | `GitHub:WebhookSecret` |
+| `GITHUB_APP_ID` | `GitHub:ClientId` (GitHub, App ID veya Client ID kabul eder) |
+| `GITHUB_APP_PRIVATE_KEY` | `GitHub:PrivateKey` (PEM içeriği; `GitHub:PrivateKeyPath` yerine kullanılabilir) |
+| `OPENAI_API_KEY` | `OpenAI:ApiKey` |
+| `APP_PUBLIC_URL` | `Worker:ReviewDetailsUrlTemplate` = `{APP_PUBLIC_URL}/reviews/{reviewId}` |
+
 Veritabanı şeması:
 
 ```bash

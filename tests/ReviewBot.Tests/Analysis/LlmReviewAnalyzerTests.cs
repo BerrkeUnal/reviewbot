@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using ReviewBot.Application.Analysis;
+using ReviewBot.Application.Persistence;
 using ReviewBot.Contracts;
 using ReviewBot.Tests.Support;
 
@@ -146,6 +147,74 @@ public sealed class LlmReviewAnalyzerTests
         Assert.Equal(2, finding.StartLine);
         Assert.Equal("completed", result.Status);
         Assert.Equal(MockReviewAnalyzer.ModelId, result.Usage.Model);
+    }
+
+    [Fact]
+    public async Task Analyze_RecordsEveryFilePieceAsChunkRow()
+    {
+        var calls = 0;
+        var model = new ThrowingFirstModel(() => calls++ == 0);
+        var store = new RecordingChunkStore();
+        var request = TestData.Request(null, TestData.File("a.cs"), TestData.File("b.cs"));
+
+        var analyzer = new LlmReviewAnalyzer(
+            new StubPrompt(), model, new ReviewResultValidator(TimeProvider.System),
+            TimeProvider.System, new LlmAnalyzerOptions(1_000),
+            NullLogger<LlmReviewAnalyzer>.Instance, store);
+
+        await analyzer.AnalyzeAsync(
+            request with { Files = request.Files.Select(f => f with { Context = new string(' ', 700) }).ToList() },
+            Array.Empty<string>(), default);
+
+        Assert.Equal(2, store.Records.Count);
+        Assert.All(store.Records, record => Assert.Equal(request.ReviewId, record.ReviewId));
+
+        var failed = store.Records.Single(r => r.Record.FilePath == "a.cs").Record;
+        Assert.False(failed.Succeeded);
+        Assert.Equal("UPSTREAM_UNAVAILABLE", failed.ErrorCode);
+        Assert.Equal(1, failed.Sequence);
+        Assert.Equal(64, failed.InputSha256.Length);
+
+        var ok = store.Records.Single(r => r.Record.FilePath == "b.cs").Record;
+        Assert.True(ok.Succeeded);
+        Assert.Null(ok.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Analyze_RecordsRepairAsRetryAndFailedOutputBeforeThrowing()
+    {
+        var store = new RecordingChunkStore();
+
+        var repaired = new LlmReviewAnalyzer(
+            new StubPrompt(), new ScriptedModel(_ => "{bad", _ => TestData.ModelJson()),
+            new ReviewResultValidator(TimeProvider.System), TimeProvider.System,
+            new LlmAnalyzerOptions(), NullLogger<LlmReviewAnalyzer>.Instance, store);
+
+        await repaired.AnalyzeAsync(TestData.Request(null, TestData.File()), Array.Empty<string>(), default);
+        Assert.Equal(1, Assert.Single(store.Records).Record.RetryCount);
+
+        store.Records.Clear();
+
+        var broken = new LlmReviewAnalyzer(
+            new StubPrompt(), new ScriptedModel(_ => "{bad"),
+            new ReviewResultValidator(TimeProvider.System), TimeProvider.System,
+            new LlmAnalyzerOptions(), NullLogger<LlmReviewAnalyzer>.Instance, store);
+
+        await Assert.ThrowsAsync<ReviewAnalysisException>(() =>
+            broken.AnalyzeAsync(TestData.Request(null, TestData.File()), Array.Empty<string>(), default));
+
+        Assert.Equal("INVALID_MODEL_OUTPUT", Assert.Single(store.Records).Record.ErrorCode);
+    }
+
+    private sealed class RecordingChunkStore : IAnalysisChunkStore
+    {
+        public List<(Guid ReviewId, AnalysisChunkRecord Record)> Records { get; } = new();
+
+        public Task RecordAsync(Guid reviewRunId, IReadOnlyList<AnalysisChunkRecord> records, CancellationToken ct)
+        {
+            Records.AddRange(records.Select(record => (reviewRunId, record)));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class ThrowingFirstModel(Func<bool> shouldThrow) : IReviewAnalysisModel

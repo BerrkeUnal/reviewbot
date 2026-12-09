@@ -1,5 +1,9 @@
+using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using ReviewBot.Application.Persistence;
 using ReviewBot.Application.Reviews;
 using ReviewBot.Contracts;
 
@@ -16,7 +20,8 @@ public sealed class LlmReviewAnalyzer(
     ReviewResultValidator validator,
     TimeProvider timeProvider,
     LlmAnalyzerOptions options,
-    ILogger<LlmReviewAnalyzer> logger) : IReviewAnalyzer
+    ILogger<LlmReviewAnalyzer> logger,
+    IAnalysisChunkStore? chunkStore = null) : IReviewAnalyzer
 {
     private const string RepairInstruction =
         "\n\n## Onarım\nÖnceki yanıtın geçerli JSON değildi veya şemaya " +
@@ -49,35 +54,61 @@ public sealed class LlmReviewAnalyzer(
 
         var chunks = AnalysisChunker.Split(redacted, options.MaxChunkChars);
         var chunkResults = new List<ReviewResult>();
+        var sequences = new Dictionary<string, int>(StringComparer.Ordinal);
         Exception? lastTransient = null;
 
         for (var index = 0; index < chunks.Count; index++)
         {
+            var startedAt = timeProvider.GetUtcNow().UtcDateTime;
+
+            ReviewResult? result = null;
+            var repaired = false;
+            Exception? error = null;
+
             try
             {
-                chunkResults.Add(await AnalyzeChunkAsync(
-                    chunks[index], prompt, cancellationToken));
+                (result, repaired) = await AnalyzeChunkAsync(
+                    chunks[index], prompt, cancellationToken);
             }
-            catch (Exception error) when (
-                !cancellationToken.IsCancellationRequested &&
-                ReviewFailureClassifier.Classify(error).Retryable)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                // Rapordaki kural: timeout/rate-limit bir chunk'ı düşürür,
-                // inceleme uyarıyla kısmi tamamlanır.
-                var failure = ReviewFailureClassifier.Classify(error);
-                lastTransient = error;
-                warnings.Add($"CHUNK_FAILED:{index + 1}/{chunks.Count}:{failure.ErrorCode}");
-
-                logger.LogWarning(
-                    "Chunk {Chunk}/{Total} analiz edilemedi: {ErrorCode}",
-                    index + 1, chunks.Count, failure.ErrorCode);
+                error = exception;
             }
+
+            // Kayıt try dışında: DB hatası chunk hatası gibi yutulmaz.
+            if (error is null)
+            {
+                await RecordChunkAsync(
+                    chunks[index], sequences, startedAt, true,
+                    repaired ? 1 : 0, null, cancellationToken);
+
+                chunkResults.Add(result!);
+                continue;
+            }
+
+            var failure = ReviewFailureClassifier.Classify(error);
+
+            await RecordChunkAsync(
+                chunks[index], sequences, startedAt, false,
+                0, failure.ErrorCode, cancellationToken);
+
+            if (!failure.Retryable)
+                ExceptionDispatchInfo.Throw(error);
+
+            // Rapordaki kural: timeout/rate-limit bir chunk'ı düşürür,
+            // inceleme uyarıyla kısmi tamamlanır.
+            lastTransient = error;
+            warnings.Add($"CHUNK_FAILED:{index + 1}/{chunks.Count}:{failure.ErrorCode}");
+
+            logger.LogWarning(
+                "Chunk {Chunk}/{Total} analiz edilemedi: {ErrorCode}",
+                index + 1, chunks.Count, failure.ErrorCode);
         }
 
         if (chunkResults.Count == 0)
         {
             // Hiçbir chunk tamamlanmadıysa iş seviyesinde retry yapılır.
-            throw lastTransient!;
+            ExceptionDispatchInfo.Throw(lastTransient!);
         }
 
         if (chunks.Count > 1)
@@ -94,7 +125,41 @@ public sealed class LlmReviewAnalyzer(
                           preparationWarnings.Count > 0);
     }
 
-    private async Task<ReviewResult> AnalyzeChunkAsync(
+    // Her dosya parçası analysis_chunks'a bir satır olarak yazılır.
+    private async Task RecordChunkAsync(
+        AnalysisRequest chunk,
+        Dictionary<string, int> sequences,
+        DateTime startedAt,
+        bool succeeded,
+        int retryCount,
+        string? errorCode,
+        CancellationToken cancellationToken)
+    {
+        var completedAt = timeProvider.GetUtcNow().UtcDateTime;
+        var records = new List<AnalysisChunkRecord>();
+
+        foreach (var file in chunk.Files)
+        {
+            var sequence = sequences.GetValueOrDefault(file.Path) + 1;
+            sequences[file.Path] = sequence;
+
+            records.Add(new AnalysisChunkRecord(
+                file.Path,
+                sequence,
+                Convert.ToHexString(SHA256.HashData(
+                    Encoding.UTF8.GetBytes(file.Patch ?? string.Empty))).ToLowerInvariant(),
+                succeeded,
+                retryCount,
+                errorCode,
+                startedAt,
+                completedAt));
+        }
+
+        if (chunkStore is not null)
+            await chunkStore.RecordAsync(chunk.ReviewId, records, cancellationToken);
+    }
+
+    private async Task<(ReviewResult Result, bool Repaired)> AnalyzeChunkAsync(
         AnalysisRequest chunk,
         ReviewPrompt prompt,
         CancellationToken cancellationToken)
@@ -104,8 +169,8 @@ public sealed class LlmReviewAnalyzer(
 
         try
         {
-            return validator.Validate(
-                chunk, raw, prompt.PromptVersion, prompt.TaxonomyVersion);
+            return (validator.Validate(
+                chunk, raw, prompt.PromptVersion, prompt.TaxonomyVersion), false);
         }
         catch (Exception first) when (first is JsonException or InvalidOperationException)
         {
@@ -117,8 +182,8 @@ public sealed class LlmReviewAnalyzer(
 
             try
             {
-                return validator.Validate(
-                    chunk, repaired, prompt.PromptVersion, prompt.TaxonomyVersion);
+                return (validator.Validate(
+                    chunk, repaired, prompt.PromptVersion, prompt.TaxonomyVersion), true);
             }
             catch (Exception second) when (second is JsonException or InvalidOperationException)
             {

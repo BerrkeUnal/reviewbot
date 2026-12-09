@@ -1,3 +1,4 @@
+using ReviewBot.Infrastructure.Configuration;
 using Microsoft.EntityFrameworkCore;
 using ReviewBot.Infrastructure.Persistence;
 using ReviewBot.Application.Persistence;
@@ -7,6 +8,9 @@ using ReviewBot.Api.Health;
 using ReviewBot.Application.Dashboard;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Rapordaki ortam değişkeni adları (MYSQL_CONNECTION_STRING vb.).
+builder.Configuration.AddReviewBotEnvironmentAliases();
 
 builder.Services.AddDbContext<ReviewBotDbContext>(
     (serviceProvider, options) =>

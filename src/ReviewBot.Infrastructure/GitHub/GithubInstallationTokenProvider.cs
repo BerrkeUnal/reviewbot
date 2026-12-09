@@ -39,16 +39,21 @@ public sealed class GitHubInstallationTokenProvider(
             if (cached is not null)
                 return cached;
 
+            var hasPem = !string.IsNullOrWhiteSpace(options.PrivateKeyPem);
+
             if (string.IsNullOrWhiteSpace(options.ClientId) ||
-                string.IsNullOrWhiteSpace(options.PrivateKeyPath))
+                (!hasPem && string.IsNullOrWhiteSpace(options.PrivateKeyPath)))
             {
                 throw new InvalidOperationException(
-                    "GitHub:ClientId veya GitHub:PrivateKeyPath eksik.");
+                    "GitHub:ClientId veya GitHub:PrivateKey/PrivateKeyPath eksik.");
             }
 
-            var privateKeyPem = await File.ReadAllTextAsync(
-                options.PrivateKeyPath,
-                cancellationToken);
+            // PEM içeriği (GITHUB_APP_PRIVATE_KEY) varsa dosya okunmaz.
+            var privateKeyPem = hasPem
+                ? options.PrivateKeyPem!
+                : await File.ReadAllTextAsync(
+                    options.PrivateKeyPath,
+                    cancellationToken);
 
             var jwt = jwtFactory.Create(
                 options.ClientId,
