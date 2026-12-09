@@ -2,14 +2,16 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
+using ReviewBot.Tests.Support;
+
 namespace ReviewBot.Tests.Api;
 
 public sealed class HealthEndpointTests
-    : IClassFixture<WebApplicationFactory<Program>>
+    : IClassFixture<ReviewBotApiFactory>
 {
     private readonly WebApplicationFactory<Program> _factory;
 
-    public HealthEndpointTests(WebApplicationFactory<Program> factory)
+    public HealthEndpointTests(ReviewBotApiFactory factory)
     {
         _factory = factory;
     }

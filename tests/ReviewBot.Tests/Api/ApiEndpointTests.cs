@@ -8,14 +8,16 @@ using Microsoft.Extensions.DependencyInjection;
 using ReviewBot.Application.Dashboard;
 using ReviewBot.Contracts;
 
+using ReviewBot.Tests.Support;
+
 namespace ReviewBot.Tests.Api;
 
-public sealed class ApiEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ApiEndpointTests : IClassFixture<ReviewBotApiFactory>
 {
     private static readonly Guid KnownFinding = Guid.NewGuid();
     private readonly WebApplicationFactory<Program> _factory;
 
-    public ApiEndpointTests(WebApplicationFactory<Program> factory)
+    public ApiEndpointTests(ReviewBotApiFactory factory)
     {
         _factory = factory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
@@ -101,7 +103,7 @@ public sealed class ApiEndpointTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
-    public async Task ReadyHealth_FailsWithoutConfiguration_LiveStaysHealthy()
+    public async Task ReadyHealth_FailsWithoutDatabaseConfiguration_LiveStaysHealthy()
     {
         // Makinedeki user-secrets/MySQL durumundan bağımsız olsun diye
         // zorunlu ayarlar boşaltılır.
@@ -109,8 +111,7 @@ public sealed class ApiEndpointTests : IClassFixture<WebApplicationFactory<Progr
                 builder.ConfigureAppConfiguration((_, config) =>
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["ConnectionStrings:ReviewBot"] = "",
-                        ["GitHub:WebhookSecret"] = ""
+                        ["ConnectionStrings:ReviewBot"] = ""
                     })))
             .CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -122,6 +123,21 @@ public sealed class ApiEndpointTests : IClassFixture<WebApplicationFactory<Progr
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+    }
+
+    [Fact]
+    public void Startup_FailsWithoutWebhookSecret()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["GitHub:WebhookSecret"] = ""
+                })));
+
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("GitHub:WebhookSecret", error.ToString());
     }
 
     private static async Task<string?> ErrorCode(HttpResponseMessage response)

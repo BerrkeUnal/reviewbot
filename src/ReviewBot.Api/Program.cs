@@ -35,6 +35,18 @@ builder.Services.AddScoped<
     IPullRequestIngestionStore,
     EfPullRequestIngestionStore>();
 
+// Webhook secret'ı olmadan API açılmaz (rapor: options validation).
+builder.Services
+    .AddOptions<GitHubWebhookOptions>()
+    .Bind(builder.Configuration.GetSection("GitHub"))
+    .Validate(
+        options => !string.IsNullOrWhiteSpace(options.WebhookSecret),
+        "GitHub:WebhookSecret (veya GITHUB_WEBHOOK_SECRET) zorunludur.")
+    .Validate(
+        options => options.MaxWebhookPayloadBytes > 0,
+        "GitHub:MaxWebhookPayloadBytes pozitif olmalıdır.")
+    .ValidateOnStart();
+
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IReviewQueryService, EfReviewQueryService>();
 builder.Services.AddScoped<IFindingFeedbackStore, EfFindingFeedbackStore>();

@@ -39,6 +39,12 @@ Worker için aynı bağlantı dizesi ve GitHub App bilgileri (`GitHub:ClientId`,
 | `OPENAI_API_KEY` | `OpenAI:ApiKey` |
 | `APP_PUBLIC_URL` | `Worker:ReviewDetailsUrlTemplate` = `{APP_PUBLIC_URL}/reviews/{reviewId}` |
 
+Açılış kontrolleri ve güvenlik ayarları:
+
+- API, `GitHub:WebhookSecret` olmadan başlamaz. Worker da bağlantı dizesi, GitHub App kimliği ve anahtarı ile seçili sağlayıcının ayarları (`ollama` için `Ollama:Model`, `openai` için `OpenAI:Model` ve `OpenAI:ApiKey`) eksikse başlamaz; hata mesajında yalnızca eksik anahtarların adı yazar.
+- `GitHub:AllowedRepositories`: incelenecek repository listesi, örneğin `["octo/repo", "team/*"]`. Boşsa App'in kurulu olduğu her repo incelenir; listede olmayan repolardan gelen olaylar 202 `ignored` ile yanıtlanır.
+- `GitHub:MaxWebhookPayloadBytes`: webhook gövdesi sınırı. Varsayılan 25 MB, yani GitHub'ın üst sınırı; aşılırsa 413 döner.
+
 Veritabanı şeması:
 
 ```bash
@@ -61,6 +67,25 @@ dotnet ef database update --project src/ReviewBot.Infrastructure --startup-proje
 | `Worker:ReviewDetailsUrlTemplate` | — | Check Run "details" bağlantısı, örn. `https://app/reviews/{reviewId}`; boşsa PR adresi kullanılır |
 
 > `ollama` ve `openai` sağlayıcıları `prompts/10-taxonomy.md`, `prompts/20-output-schema.md` ve `prompts/languages/*.md` dosyalarına ihtiyaç duyar. Bu dosyalar eklenene kadar inceleme `CONFIGURATION_ERROR` ile başarısız olur; uçtan uca deneme için `Analysis:Provider=mock` kullanın.
+
+## Metrikler
+
+Worker, `ReviewBot.Worker` adlı Meter ile şu metrikleri üretir:
+
+- `reviewbot.reviews.processed`
+- `reviewbot.review.duration`
+- `reviewbot.reviews.failures` (`error_code` etiketiyle)
+- `reviewbot.analysis.latency`
+- `reviewbot.analysis.tokens`
+- `reviewbot.findings` (`severity` etiketiyle)
+
+Ek bir paket gerekmeden izlemek için:
+
+```bash
+dotnet-counters monitor --name ReviewBot.Worker --counters ReviewBot.Worker
+```
+
+Loglar `reviewId`, `repository` ve `pullNumber` alanlarını taşır; webhook logları `deliveryId` ve `event` alanlarını taşır. Payload ve kaynak kod loglanmaz.
 
 ## Çalıştırma ve test
 

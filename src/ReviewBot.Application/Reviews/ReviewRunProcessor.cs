@@ -44,7 +44,8 @@ public sealed class ReviewRunProcessor(
     IReviewResultStore resultStore,
     TimeProvider timeProvider,
     ReviewProcessingOptions options,
-    ILogger<ReviewRunProcessor> logger)
+    ILogger<ReviewRunProcessor> logger,
+    ReviewMetrics? metrics = null)
 {
     public async Task<ReviewProcessingOutcome> ProcessNextAsync(
         CancellationToken stoppingToken)
@@ -54,6 +55,8 @@ public sealed class ReviewRunProcessor(
 
         if (leased is null)
             return ReviewProcessingOutcome.Idle;
+
+        var startedAt = timeProvider.GetTimestamp();
 
         using var scope = logger.BeginScope(new Dictionary<string, object>
         {
@@ -79,7 +82,7 @@ public sealed class ReviewRunProcessor(
                 leased, progress, leaseCts.Token);
 
             logger.LogInformation("İnceleme sonucu: {Outcome}.", outcome);
-            return outcome;
+            return Finished(outcome, startedAt);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -89,11 +92,12 @@ public sealed class ReviewRunProcessor(
         catch (Exception) when (lease.Lost)
         {
             logger.LogWarning("Lease kaybedildi; inceleme bırakıldı.");
-            return ReviewProcessingOutcome.LeaseLost;
+            return Finished(ReviewProcessingOutcome.LeaseLost, startedAt);
         }
         catch (Exception error)
         {
-            return await HandleFailureAsync(leased, progress, error);
+            return Finished(
+                await HandleFailureAsync(leased, progress, error), startedAt);
         }
         finally
         {
@@ -109,6 +113,14 @@ public sealed class ReviewRunProcessor(
         }
     }
 
+    private ReviewProcessingOutcome Finished(
+        ReviewProcessingOutcome outcome,
+        long startedAt)
+    {
+        metrics?.ReviewFinished(outcome, timeProvider.GetElapsedTime(startedAt));
+        return outcome;
+    }
+
     private async Task<ReviewProcessingOutcome> ProcessLeasedAsync(
         LeasedReviewRun leased,
         Progress progress,
@@ -120,6 +132,13 @@ public sealed class ReviewRunProcessor(
                 "İnceleme bağlamı (repository/PR) bulunamadı.");
 
         progress.Context = context;
+
+        // Rapor: loglar repository ve PR bilgisini de taşır.
+        using var contextScope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["repository"] = $"{context.Repository.Owner}/{context.Repository.Name}",
+            ["pullNumber"] = context.PullRequest.Number
+        });
 
         // PR'a yeni commit geldiyse eski head'i incelemeyiz; yeni commit
         // için webhook zaten ayrı bir inceleme kuyruğa aldı.
@@ -175,6 +194,8 @@ public sealed class ReviewRunProcessor(
 
             result = await analyzer.AnalyzeAsync(
                 prepared.Request, prepared.Warnings, cancellationToken);
+
+            metrics?.Analyzed(result);
 
             if (!await publicationStore.TryStageAsync(
                     result,
@@ -263,6 +284,8 @@ public sealed class ReviewRunProcessor(
     {
         var failure = ReviewFailureClassifier.Classify(error);
         var now = UtcNow();
+
+        metrics?.ReviewFailed(failure);
 
         DateTime? nextAttemptAtUtc =
             failure.Retryable && leased.AttemptCount < options.MaxAttempts

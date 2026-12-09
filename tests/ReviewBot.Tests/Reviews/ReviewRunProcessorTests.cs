@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using ReviewBot.Application.Analysis;
@@ -123,6 +124,47 @@ public sealed class ReviewRunProcessorTests
         Assert.Empty(env.Log);
     }
 
+    [Fact]
+    public async Task Process_RecordsOutcomeFailureAndAnalysisMetrics()
+    {
+        var measurements = new List<(string Name, double Value, string Tags)>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == ReviewMetrics.MeterName)
+                l.EnableMeasurementEvents(instrument);
+        };
+
+        void Capture(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        {
+            var text = string.Join(",", tags.ToArray().Select(tag => $"{tag.Key}={tag.Value}"));
+            lock (measurements)
+                measurements.Add((instrument.Name, value, text));
+        }
+
+        listener.SetMeasurementEventCallback<long>((i, v, t, _) => Capture(i, v, t));
+        listener.SetMeasurementEventCallback<double>((i, v, t, _) => Capture(i, v, t));
+        listener.Start();
+
+        using var metrics = new ReviewMetrics();
+
+        var ok = new Env();
+        ok.Analyzer.Result = id => TestData.Result(id, "completed", TestData.Finding("high"));
+        await ok.Processor(metrics).ProcessNextAsync(default);
+
+        var failing = new Env();
+        failing.Analyzer.Error = new HttpRequestException("down", null, HttpStatusCode.ServiceUnavailable);
+        await failing.Processor(metrics).ProcessNextAsync(default);
+
+        Assert.Contains(measurements, m => m.Name == "reviewbot.reviews.processed" && m.Tags == "outcome=Completed");
+        Assert.Contains(measurements, m => m.Name == "reviewbot.reviews.processed" && m.Tags == "outcome=RetryScheduled");
+        Assert.Contains(measurements, m => m.Name == "reviewbot.reviews.failures" &&
+                                           m.Tags == "error_code=UPSTREAM_UNAVAILABLE,retryable=True");
+        Assert.Contains(measurements, m => m.Name == "reviewbot.findings" && m.Tags == "severity=high");
+        Assert.Contains(measurements, m => m.Name == "reviewbot.analysis.tokens" && m.Value == 10);
+        Assert.Equal(2, measurements.Count(m => m.Name == "reviewbot.review.duration"));
+    }
+
     private sealed class Env
     {
         public Env(int attempt = 1)
@@ -158,7 +200,7 @@ public sealed class ReviewRunProcessorTests
         public FakeAnalyzer Analyzer { get; }
         public FakeComments Comments { get; }
 
-        public ReviewRunProcessor Processor() =>
+        public ReviewRunProcessor Processor(ReviewMetrics? metrics = null) =>
             new(
                 Queue,
                 new FakeContextStore(this),
@@ -176,7 +218,8 @@ public sealed class ReviewRunProcessorTests
                     BaseRetryDelay = TimeSpan.FromSeconds(10),
                     MaxAttempts = 3
                 },
-                NullLogger<ReviewRunProcessor>.Instance);
+                NullLogger<ReviewRunProcessor>.Instance,
+                metrics);
     }
 
     private sealed class FakeQueue(Env env) : IReviewRunQueue

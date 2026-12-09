@@ -9,23 +9,26 @@ using ReviewBot.Application.GitHub;
 using ReviewBot.Application.Persistence;
 using ReviewBot.Domain.GitHub;
 
+using ReviewBot.Tests.Support;
+
 namespace ReviewBot.Tests.Api;
 
-public sealed class GitHubWebhookEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class GitHubWebhookEndpointTests : IClassFixture<ReviewBotApiFactory>
 {
-    private const string Secret = "test-webhook-secret";
+    private const string Secret = ReviewBotApiFactory.WebhookSecret;
     private readonly WebApplicationFactory<Program> _factory;
     private readonly FakeDeliveries _deliveries = new();
     private readonly FakeIngestion _ingestion = new();
 
-    public GitHubWebhookEndpointTests(WebApplicationFactory<Program> factory)
+    public GitHubWebhookEndpointTests(ReviewBotApiFactory factory)
     {
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, config) =>
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["GitHub:WebhookSecret"] = Secret
+                    ["GitHub:AllowedRepositories:0"] = "octo/*",
+                    ["GitHub:MaxWebhookPayloadBytes"] = "4096"
                 }));
 
             builder.ConfigureTestServices(services =>
@@ -71,6 +74,66 @@ public sealed class GitHubWebhookEndpointTests : IClassFixture<WebApplicationFac
         Assert.Equal(0, _deliveries.Calls);
         Assert.Equal(0, _ingestion.Calls);
     }
+
+    [Fact]
+    public async Task AllowedRepository_IsQueuedWith202()
+    {
+        var body = PullRequestBody("octo");
+
+        using var response = await Send("pull_request", body, Sign(body));
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Contains("queued", await response.Content.ReadAsStringAsync());
+        Assert.Equal(1, _ingestion.Calls);
+    }
+
+    [Fact]
+    public async Task RepositoryOutsideAllowList_IsIgnoredWithoutJob()
+    {
+        var body = PullRequestBody("someone-else");
+
+        using var response = await Send("pull_request", body, Sign(body));
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Contains("ignored", await response.Content.ReadAsStringAsync());
+        Assert.Equal(0, _ingestion.Calls);
+        Assert.Equal(1, _deliveries.Calls);
+    }
+
+    [Fact]
+    public async Task OversizedPayload_Returns413WithoutWrites()
+    {
+        var body = "{\"action\":\"opened\",\"pad\":\"" + new string('x', 5000) + "\"}";
+
+        using var response = await Send("pull_request", body, Sign(body));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal(0, _deliveries.Calls);
+        Assert.Equal(0, _ingestion.Calls);
+    }
+
+    private static string PullRequestBody(string owner) =>
+        """
+        {
+          "action": "opened",
+          "number": 17,
+          "installation": { "id": 1001, "account": { "login": "__OWNER__" } },
+          "repository": {
+            "id": 2002,
+            "owner": { "login": "__OWNER__" },
+            "name": "repo",
+            "default_branch": "main"
+          },
+          "pull_request": {
+            "head": { "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+            "base": { "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+            "user": { "login": "contributor" },
+            "state": "open",
+            "draft": false,
+            "updated_at": "2026-12-01T12:00:00Z"
+          }
+        }
+        """.Replace("__OWNER__", owner);
 
     private async Task<HttpResponseMessage> Send(string eventName, string body, string signature)
     {
