@@ -1,3 +1,4 @@
+using ReviewBot.Infrastructure.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using ReviewBot.Application.Persistence;
@@ -12,6 +13,9 @@ using ReviewBot.Contracts;
 
 
 var builder = Host.CreateApplicationBuilder(args);
+
+// Rapordaki ortam değişkeni adları (MYSQL_CONNECTION_STRING vb.).
+builder.Configuration.AddReviewBotEnvironmentAliases();
 
 builder.Services.AddDbContextFactory<ReviewBotDbContext>(
     (serviceProvider, options) =>
@@ -34,7 +38,8 @@ builder.Services.AddSingleton<GitHubAppJwtFactory>();
 
 builder.Services.AddSingleton(new GitHubAppOptions(
     builder.Configuration["GitHub:ClientId"] ?? string.Empty,
-    builder.Configuration["GitHub:PrivateKeyPath"] ?? string.Empty));
+    builder.Configuration["GitHub:PrivateKeyPath"] ?? string.Empty,
+    builder.Configuration["GitHub:PrivateKey"]));
 
 builder.Services.AddHttpClient("GitHubAppToken", client =>
 {
@@ -71,6 +76,7 @@ builder.Services.AddSingleton<IReviewRunQueue, EfReviewRunQueue>();
 builder.Services.AddSingleton<IReviewResultStore, EfReviewResultStore>();
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddSingleton<IReviewFileStore, EfReviewFileStore>();
+builder.Services.AddSingleton<IAnalysisChunkStore, EfAnalysisChunkStore>();
 builder.Services.AddSingleton<
     IReviewPreparationCoordinator,
     EfReviewPreparationCoordinator>();
@@ -132,12 +138,11 @@ switch (analysisProvider)
 
     case "openai":
         // Anahtar user-secrets (OpenAI:ApiKey) veya OPENAI_API_KEY
-        // ortam değişkeninden okunur; appsettings'e yazılmaz.
+        // ortam değişkeninden (EnvironmentVariableAliases) okunur;
+        // appsettings'e yazılmaz.
         builder.Services.AddSingleton(new OpenAiOptions(
             builder.Configuration["OpenAI:Model"] ?? string.Empty,
-            builder.Configuration["OpenAI:ApiKey"]
-                ?? builder.Configuration["OPENAI_API_KEY"]
-                ?? string.Empty));
+            builder.Configuration["OpenAI:ApiKey"] ?? string.Empty));
 
         builder.Services.AddHttpClient("OpenAI", client =>
         {

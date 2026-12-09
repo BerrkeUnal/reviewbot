@@ -72,6 +72,28 @@ public sealed class GitHubInstallationTokenProviderTests
         }
     }
 
+    [Fact]
+    public async Task GetTokenAsync_UsesPemContentWithoutKeyFile()
+    {
+        var clock = new AdjustableTimeProvider(
+            new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
+
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        using var handler = new RecordingHandler(clock);
+
+        var provider = new GitHubInstallationTokenProvider(
+            new TestHttpClientFactory(handler),
+            new GitHubAppJwtFactory(clock),
+            clock,
+            new GitHubAppOptions(
+                "12345",
+                PrivateKeyPath: string.Empty,
+                PrivateKeyPem: rsa.ExportRSAPrivateKeyPem()));
+
+        Assert.Equal("token-1", await provider.GetTokenAsync(42, CancellationToken.None));
+        Assert.Equal(1, handler.CallCount);
+    }
+
     private sealed class AdjustableTimeProvider(DateTimeOffset initial)
         : TimeProvider
     {

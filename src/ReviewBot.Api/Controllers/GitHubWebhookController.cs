@@ -116,13 +116,13 @@ public sealed class GitHubWebhookController(
                         Accepted(new { status = "queued", deliveryId }),
 
                     PullRequestIngestionResult.AlreadyScheduled =>
-                        Ok(new { status = "already_scheduled", deliveryId }),
+                        Accepted(new { status = "already_scheduled", deliveryId }),
 
                     PullRequestIngestionResult.StaleEvent =>
-                        Ok(new { status = "stale_event", deliveryId }),
+                        Accepted(new { status = "stale_event", deliveryId }),
 
                     PullRequestIngestionResult.DuplicateDelivery =>
-                        Ok(new { status = "duplicate", deliveryId }),
+                        Accepted(new { status = "duplicate", deliveryId }),
 
                     PullRequestIngestionResult.PayloadMismatch =>
                         Conflict(
@@ -141,8 +141,10 @@ public sealed class GitHubWebhookController(
 
         return registration switch
         {
+            // Rapor: kuyruğa alınmayan olaylar ve duplicate delivery de
+            // 202 döner; GitHub yeniden göndermez, yeni job oluşmaz.
             WebhookRegistrationResult.Added =>
-                Ok(new
+                Accepted(new
                 {
                     status = eventName == "pull_request"
                         ? "ignored"
@@ -151,7 +153,7 @@ public sealed class GitHubWebhookController(
                 }),
 
             WebhookRegistrationResult.Duplicate =>
-                Ok(new { status = "duplicate", deliveryId }),
+                Accepted(new { status = "duplicate", deliveryId }),
 
             WebhookRegistrationResult.PayloadMismatch =>
                 Conflict(new { error = "delivery_payload_mismatch" }),
