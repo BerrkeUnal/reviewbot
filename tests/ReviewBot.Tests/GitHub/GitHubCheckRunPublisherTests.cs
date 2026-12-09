@@ -35,7 +35,7 @@ public sealed class GitHubCheckRunPublisherTests
         }
     }
     [Fact]
-    public async Task StartAndComplete_SendsCheckAndBatchedAnnotations()
+    public async Task StartAndComplete_ResumesAfterAppliedPatchWithoutDuplicateAnnotations()
     {
         var handler = new RecordingHandler();
         var publisher = new GitHubCheckRunPublisher(
@@ -94,6 +94,18 @@ public sealed class GitHubCheckRunPublisherTests
             "taxonomy-v1",
             DateTimeOffset.UtcNow);
 
+        handler.FailAfterFirstPatch = true;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            publisher.CompleteAsync(
+                123,
+                "octo",
+                "repo",
+                check.Id,
+                result,
+                GitHubCheckConclusion.Neutral,
+                CancellationToken.None));
+
         await publisher.CompleteAsync(
             123,
             "octo",
@@ -124,13 +136,13 @@ public sealed class GitHubCheckRunPublisherTests
                 body.RootElement.GetProperty("status").GetString());
         }
 
-        Assert.Equal(5, handler.Requests.Count);
+        Assert.Equal(7, handler.Requests.Count);
 
-        Assert.Equal(HttpMethod.Get, handler.Requests[0].Method);
-        Assert.Equal(HttpMethod.Get, handler.Requests[2].Method);
+        Assert.Equal(HttpMethod.Get, handler.Requests[3].Method);
+        Assert.Equal(HttpMethod.Get, handler.Requests[5].Method);
 
-        var firstUpdate = handler.Requests[3];
-        var lastUpdate = handler.Requests[4];
+        var firstUpdate = handler.Requests[4];
+        var lastUpdate = handler.Requests[6];
 
         Assert.Equal(HttpMethod.Patch, firstUpdate.Method);
         Assert.Equal(
@@ -177,6 +189,11 @@ public sealed class GitHubCheckRunPublisherTests
         private string? _createdExternalId;
         public List<SentRequest> Requests { get; } = new();
 
+        private bool _completed;
+
+        public bool FailAfterFirstPatch { get; set; }
+        public int AnnotationCount { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(
     HttpRequestMessage request,
     CancellationToken cancellationToken)
@@ -193,19 +210,34 @@ public sealed class GitHubCheckRunPublisherTests
 
             if (request.Method == HttpMethod.Get)
             {
+                if (request.RequestUri!.AbsolutePath ==
+                    "/repos/octo/repo/check-runs/456")
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new
+                        {
+                            id = 456,
+                            external_id = _createdExternalId,
+                            status = _completed ? "completed" : "in_progress",
+                            conclusion = _completed ? "neutral" : null,
+                            output = new { annotations_count = AnnotationCount }
+                        }))
+                    };
+                }
+
                 var responseJson = _createdExternalId is null
                     ? """{"check_runs":[]}"""
                     : JsonSerializer.Serialize(new
                     {
                         check_runs = new[]
                         {
-                    new
-                    {
-                        external_id = _createdExternalId,
-                        id = 456,
-                        html_url =
-                            "https://github.com/octo/repo/runs/456"
-                    }
+                new
+                {
+                    external_id = _createdExternalId,
+                    id = 456,
+                    html_url = "https://github.com/octo/repo/runs/456"
+                }
                         }
                     });
 
@@ -233,7 +265,29 @@ public sealed class GitHubCheckRunPublisherTests
                 };
             }
 
-            // PATCH: external_id aramıyoruz.
+            using (var updateBody = JsonDocument.Parse(body))
+            {
+                AnnotationCount += updateBody.RootElement
+                    .GetProperty("output")
+                    .GetProperty("annotations")
+                    .GetArrayLength();
+
+                if (updateBody.RootElement.TryGetProperty(
+                        "status", out var status) &&
+                    status.GetString() == "completed")
+                {
+                    _completed = true;
+                }
+            }
+
+            if (FailAfterFirstPatch)
+            {
+                FailAfterFirstPatch = false;
+
+                // GitHub isteği uyguladı; yanıt worker'a ulaşmadı.
+                throw new HttpRequestException("Yanıt alınamadı.");
+            }
+
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{}")

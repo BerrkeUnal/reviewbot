@@ -1,16 +1,42 @@
+using ReviewBot.Application.Reviews;
+
 namespace ReviewBot.Worker;
 
-public class Worker(ILogger<Worker> logger) : BackgroundService
+public sealed record WorkerLoopOptions(TimeSpan IdleDelay, TimeSpan ErrorDelay);
+
+// MySQL kuyruğunu tüketir. Kuyrukta iş varsa beklemeden bir sonrakini
+// alır; boşsa IdleDelay kadar bekler.
+public sealed class Worker(
+    ReviewRunProcessor processor,
+    WorkerLoopOptions options,
+    ILogger<Worker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        logger.LogInformation("ReviewBot worker başladı.");
+
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (logger.IsEnabled(LogLevel.Information))
+            try
             {
-                logger.LogInformation("Worker running at: {time}", DateTimeOffset.Now);
+                var outcome = await processor.ProcessNextAsync(stoppingToken);
+
+                if (outcome == ReviewProcessingOutcome.Idle)
+                    await Task.Delay(options.IdleDelay, stoppingToken);
             }
-            await Task.Delay(1000, stoppingToken);
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception error)
+            {
+                // Ör. MySQL geçici olarak erişilemez: döngü ölmez, bekleyip
+                // tekrar dener.
+                logger.LogError(error, "Kuyruk turu başarısız; tekrar denenecek.");
+                await Task.Delay(options.ErrorDelay, stoppingToken);
+            }
         }
+
+        logger.LogInformation("ReviewBot worker durdu.");
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -96,10 +97,19 @@ public sealed class GitHubCheckRunPublisher(
         long checkRunId,
         ReviewResult result,
         GitHubCheckConclusion conclusion,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? detailsUrl = null)
     {
         ValidateRepository(installationId, owner, repository);
         ArgumentNullException.ThrowIfNull(result);
+
+        if (detailsUrl is not null &&
+            (!Uri.TryCreate(detailsUrl, UriKind.Absolute, out var parsedDetails) ||
+             parsedDetails.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException(
+                "Ayrıntı bağlantısı HTTPS olmalıdır.", nameof(detailsUrl));
+        }
 
         if (checkRunId <= 0)
             throw new ArgumentOutOfRangeException(nameof(checkRunId));
@@ -120,12 +130,78 @@ public sealed class GitHubCheckRunPublisher(
 
         using var client = httpClientFactory.CreateClient("GitHubApi");
 
+        var expectedConclusion = conclusion switch
+        {
+            GitHubCheckConclusion.Success => "success",
+            GitHubCheckConclusion.Neutral => "neutral",
+            GitHubCheckConclusion.ActionRequired => "action_required",
+            GitHubCheckConclusion.Failure => "failure",
+            _ => throw new ArgumentOutOfRangeException(nameof(conclusion))
+        };
+
+        // GitHub, action_required sonucunda kullanıcıyı ayrıntı
+        // sayfasına yönlendirmeyi bekler.
+        if (conclusion == GitHubCheckConclusion.ActionRequired &&
+            detailsUrl is null)
+        {
+            throw new ArgumentException(
+                "action_required için ayrıntı bağlantısı gerekli.",
+                nameof(detailsUrl));
+        }
+
+        var state = await ReadCheckRunStateAsync(
+            client,
+            token,
+            owner,
+            repository,
+            checkRunId,
+            cancellationToken);
+
+        if (!string.Equals(
+                state.ExternalId,
+                result.ReviewId.ToString("D"),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Check Run farklı bir incelemeye ait.");
+        }
+
+        if (state.AnnotationCount < 0 ||
+            state.AnnotationCount > annotations.Length)
+        {
+            throw new InvalidOperationException(
+                "Check Run açıklama satırları beklenen sonuçla uyuşmuyor.");
+        }
+
+        if (state.Status == "completed")
+        {
+            if (state.AnnotationCount != annotations.Length ||
+                state.Conclusion != expectedConclusion)
+            {
+                throw new InvalidOperationException(
+                    "Tamamlanmış Check Run beklenen sonuçla uyuşmuyor.");
+            }
+
+            return;
+        }
+
+        if (state.Status != "in_progress" ||
+            state.AnnotationCount % AnnotationBatchSize != 0 ||
+            (state.AnnotationCount == annotations.Length &&
+             annotations.Length > 0))
+        {
+            throw new InvalidOperationException(
+                "Check Run güvenle devam ettirilebilecek durumda değil.");
+        }
+
         var batchCount = Math.Max(
             1,
             (annotations.Length + AnnotationBatchSize - 1) /
                 AnnotationBatchSize);
 
-        for (var batch = 0; batch < batchCount; batch++)
+        for (var batch = state.AnnotationCount / AnnotationBatchSize;
+            batch < batchCount;
+            batch++)
         {
             var isLast = batch == batchCount - 1;
 
@@ -147,15 +223,11 @@ public sealed class GitHubCheckRunPublisher(
             if (isLast)
             {
                 body["status"] = "completed";
-                body["conclusion"] = conclusion switch
-                {
-                    GitHubCheckConclusion.Success => "success",
-                    GitHubCheckConclusion.Neutral => "neutral",
-                    GitHubCheckConclusion.Failure => "failure",
-                    _ => throw new ArgumentOutOfRangeException(
-                        nameof(conclusion))
-                };
+                body["conclusion"] = expectedConclusion;
                 body["completed_at"] = timeProvider.GetUtcNow();
+
+                if (detailsUrl is not null)
+                    body["details_url"] = detailsUrl;
             }
 
             using var request = new HttpRequestMessage(
@@ -174,6 +246,77 @@ public sealed class GitHubCheckRunPublisher(
 
             response.EnsureSuccessStatusCode();
         }
+    }
+
+    public async Task FailAsync(
+        long installationId,
+        string owner,
+        string repository,
+        long checkRunId,
+        Guid reviewRunId,
+        string errorCode,
+        CancellationToken cancellationToken)
+    {
+        ValidateRepository(installationId, owner, repository);
+
+        if (checkRunId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(checkRunId));
+
+        if (reviewRunId == Guid.Empty)
+            throw new ArgumentException("Review run ID gerekli.", nameof(reviewRunId));
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+
+        var token = await tokenProvider.GetTokenAsync(
+            installationId, cancellationToken);
+
+        using var client = httpClientFactory.CreateClient("GitHubApi");
+
+        var state = await ReadCheckRunStateAsync(
+            client, token, owner, repository, checkRunId, cancellationToken);
+
+        if (!string.Equals(
+                state.ExternalId,
+                reviewRunId.ToString("D"),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Check Run farklı bir incelemeye ait.");
+        }
+
+        // Tamamlanmış bir sonucu hata ile ezmiyoruz.
+        if (state.Status == "completed")
+            return;
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"{CheckRunsPath(owner, repository)}/{checkRunId}");
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", token);
+
+        request.Content = JsonContent.Create(new
+        {
+            status = "completed",
+            conclusion = "failure",
+            completed_at = timeProvider.GetUtcNow(),
+            output = new
+            {
+                title = "ReviewBot: analiz tamamlanamadı",
+                summary = Limit(
+                    $"İnceleme teknik bir hata nedeniyle tamamlanamadı " +
+                    $"(hata kodu: `{errorCode}`). Yeni bir commit veya " +
+                    "yeniden çalıştırma ile tekrar denenebilir.",
+                    60_000)
+            }
+        });
+
+        using var response = await client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
     }
 
     private static object CreateAnnotation(Finding finding)
@@ -202,10 +345,63 @@ public sealed class GitHubCheckRunPublisher(
             title = Limit(finding.Title, 200),
             message = Limit(
                 $"{finding.Explanation}\n\n" +
-                $"Öneri: {finding.Recommendation}",
+                $"Öneri: {finding.Recommendation}\n" +
+                $"Güven: {finding.Confidence.ToString("0.00", CultureInfo.InvariantCulture)}",
                 60_000),
-            raw_details = Limit(finding.Evidence, 60_000)
+            raw_details = Limit(
+                (finding.CweId is null ? string.Empty : $"{finding.CweId}\n") +
+                finding.Evidence,
+                60_000)
         };
+    }
+
+    private sealed record CheckRunState(
+    string? ExternalId,
+    string Status,
+    string? Conclusion,
+    int AnnotationCount);
+
+    private static async Task<CheckRunState> ReadCheckRunStateAsync(
+        HttpClient client,
+        string token,
+        string owner,
+        string repository,
+        long checkRunId,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"{CheckRunsPath(owner, repository)}/{checkRunId}");
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", token);
+
+        using var response = await client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+
+        await using var stream =
+            await response.Content.ReadAsStreamAsync(cancellationToken);
+
+        using var document = await JsonDocument.ParseAsync(
+            stream,
+            cancellationToken: cancellationToken);
+
+        var root = document.RootElement;
+
+        return new CheckRunState(
+            root.GetProperty("external_id").GetString(),
+            root.GetProperty("status").GetString()
+                ?? throw new JsonException("Check Run durumu eksik."),
+            root.TryGetProperty("conclusion", out var conclusion)
+                ? conclusion.GetString()
+                : null,
+            root.GetProperty("output")
+                .GetProperty("annotations_count")
+                .GetInt32());
     }
 
     private static async Task<GitHubCheckRunReference?> FindExistingAsync(
